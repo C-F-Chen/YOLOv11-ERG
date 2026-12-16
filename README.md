@@ -3,7 +3,7 @@
 **A visual detection method for blueberries with different ripeness in a complex orchard environment**  
 Chengbiao Fu, Fan Chen and Anhong Tian · Engineering Applications of Artificial Intelligence (2026) · [Paper](https://doi.org/10.1016/j.engappai.2026.114963)
 
-This release contains the [RCL computation](rcl.py) and a link to the blueberry dataset. The full detector, training pipeline and checkpoints are outside the scope of this release.
+This release contains the [integrated RCL training branch](joint.py) and a link to the blueberry dataset. The full detector, training pipeline and checkpoints are outside the scope of this release.
 
 ## Blueberry dataset
 
@@ -11,7 +11,72 @@ This release contains the [RCL computation](rcl.py) and a link to the blueberry 
 
 YOLOv11-ERG and [DCS-YOLO](https://github.com/wap1024/DCS-YOLO#datesets) share this dataset. The link points to the original distribution. Please cite both papers below when using the dataset.
 
-## RCL integration
+## Key findings
+
+The paper investigates **Region-focused Contrastive Loss (RCL)** for detecting partly occluded fruit. The following qualitative observations summarize the authors' ablations and anchor analysis.
+
+- **RCL enhances EMA.** On blueberries, adding RCL improved the detector with Efficient Multi-scale Attention (EMA). EMA helps distinguish fruit from the background in shallow features. RCL encourages similar representations for visible regions of fruit in the same ripeness class, even when occlusion changes which regions are visible.
+- **GD depends on the quality of its inputs.** The benefit of Gather and Distribution (GD) varied with the features supplied to the neck. Our interpretation is that cross-scale fusion is more effective when those features already distinguish fruit from background and separate ripeness classes. The ablations do not establish a universal quality threshold.
+- **RCL changes where sampled positives lie.** We examined the distance from each sampled positive anchor point to the center of its assigned ground-truth (GT) box, considering high- and low-score positives. This measures the spatial distribution of sampled anchors. It does not measure the center error of predicted boxes.
+
+| Dataset | Comparison | Mean center distance | Variance |
+| --- | --- | --- | --- |
+| Blueberries | EMA or GD alone vs. baseline | Lower | Lower |
+| Blueberries | RCL alone vs. baseline | Higher | Higher |
+| Blueberries | EMA + GD + RCL vs. EMA + GD | Higher | Higher |
+| GWHD2021 | Adding RCL in the wheat experiment | Lower | Lower |
+
+On blueberries, the wider spread is consistent with learning from regions farther from the fruit center. The opposite direction on GWHD2021 suggests that this spatial effect depends on the dataset. These statistics alone cannot establish why performance changed.
+
+## Joint training branch
+
+[joint.py](joint.py) combines the projection head from `DetectWithProj`, the Task-Aligned Assigner (TAA) and the [RCL loss](rcl.py). Both files use PyTorch and should be placed in the same directory.
+
+1. **Projection.** Take the 64-channel input to the final 1×1 classification convolution at each scale. The shared projection is Linear(64, 512) → ReLU → Linear(512, 256) → L2 normalization. Gradients flow through this branch into the classification features.
+2. **Assignment.** For each GT, TAA ranks anchors by class probability raised to 0.5 times nonnegative CIoU raised to 6. It selects up to ten candidates, applies the inside-box mask and resolves conflicts by overlap. The separate RCL score uses probability × nonnegative CIoU before per-GT normalization. Assignment is detached.
+3. **Joint objective.** The branch returns the scaled RCL term, a detached log value and the assignment. Reuse the first five assignment fields in the detection loss. Add the RCL term once, before any outer batch scaling. The sixth field is the RCL metric.
+
+Register `self.rcl = RCLBranch()` on the detector **before** creating the optimizer. For a YOLO11 classification head whose last layer is the class convolution, the training step can use the following pattern. Run the classification layers only once.
+
+```python
+import torch
+from joint import RCLBranch
+
+# Inside the detector, with input pyramid levels in anchor order
+maps = [head[:-1](x) for head, x in zip(self.cv3, pyramid)]
+cls_maps = [head[-1](x) for head, x in zip(self.cv3, maps)]
+logits = torch.cat([x.flatten(2) for x in cls_maps], dim=2).transpose(1, 2)
+rcl_term, rcl_log, targets = self.rcl(
+    maps, logits, decoded_boxes, anchor_points, gt_labels, gt_boxes, valid_gt
+)
+labels, boxes, scores, fg_mask, gt_index, metric = targets
+```
+
+Use raw logits [B, A, 3], decoded xyxy boxes [B, A, 4], anchor centers [A, 2], GT class IDs and validity masks [B, G, 1], and GT xyxy boxes [B, G, 4]. All coordinates must share the same units. Skip this training branch at inference. As in the original head, a single-image batch skips projection and contributes zero RCL loss.
+
+**Reproduction detail.** The default `order="original"` flattens features by level, then image, then spatial position. TAA labels flatten by image, then level, then position. With multiple images and levels these orders can pair a feature with a different anchor's label. Use `RCLBranch(order="image")` to align them explicitly. This is an experimental variant and can change results.
+
+### Runnable CPU example
+
+```python
+import torch
+from joint import RCLBranch
+
+torch.manual_seed(7)
+branch = RCLBranch()
+maps = [torch.randn(2, 64, h, h, requires_grad=True) for h in (8, 4, 2)]
+points = torch.rand(84, 2) * 10
+boxes = torch.cat((points - 2, points + 2), 1).repeat(2, 1, 1)
+logits = torch.randn(2, 84, 3)
+gt = torch.tensor([[[0., 0, 6, 6], [3, 3, 9, 9], [6, 0, 10, 5]]] * 2)
+labels = torch.arange(3).view(1, 3, 1).repeat(2, 1, 1)
+valid = torch.ones_like(labels, dtype=torch.bool)
+term, log, targets = branch(maps, logits, boxes, points, labels, gt, valid)
+term.backward()
+print(term.item(), log.item(), targets.foreground.sum().item())
+```
+
+## Standalone loss interface
 
 Requires PyTorch. The module extracts the active training path from the original Ultralytics-based implementation (`SCL` with `hard=True, use_weight=True` and `SCCLoss`). The alignment calculation comes from the task-aligned assigner.
 
