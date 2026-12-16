@@ -3,6 +3,7 @@
 
 import torch
 from torch import nn
+from tal import normalize_rcl
 
 
 @torch.no_grad()
@@ -10,12 +11,7 @@ def alignment_metric(bbox_scores, overlaps, mask_pos):
     """Convert [B, G, A] assigner tensors to [B, A, 1] RCL scores."""
     scores = bbox_scores * overlaps
     scores *= mask_pos
-    if scores.shape[1] == 0:
-        return scores.new_zeros((scores.size(0), scores.size(2), 1))
-    peak = scores.amax(dim=-1, keepdim=True)
-    metric = (scores / (peak + 1e-7)).amax(-2).unsqueeze(-1)
-    metric[metric >= 0.7] += 0.5
-    return metric
+    return normalize_rcl(scores)
 
 
 class SCCLoss(nn.Module):
