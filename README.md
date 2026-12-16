@@ -32,7 +32,7 @@ python train_rcl.py --data /path/to/blueberry.yaml --epochs 1 --rcl-start 0 --ba
 
 ### Python API
 
-Keep `rcl_trainer.py`, `joint.py` and `rcl.py` together on the Python import path, including when reloading checkpoints.
+Keep `rcl_trainer.py`, `joint.py`, `tal.py` and `rcl.py` together on the Python import path, including when reloading checkpoints.
 
 ```python
 from ultralytics import YOLO
@@ -84,6 +84,24 @@ We examined the distance from each sampled positive anchor point to the center o
 | GWHD2021 | Adding RCL in the wheat experiment | Lower | Lower |
 
 On blueberries, the wider spread is consistent with learning from regions farther from the fruit center. The opposite direction on GWHD2021 suggests that this spatial effect depends on the dataset. These statistics alone cannot establish why performance changed.
+
+## Task-aligned assignment
+
+[**tal.py**](tal.py) contains the horizontal TaskAlignedAssigner used by both training interfaces. Its defaults match the original detection loss call.
+
+```python
+from tal import TaskAlignedAssigner
+
+assigner = TaskAlignedAssigner(topk=10, num_classes=3, alpha=0.5, beta=6.0, eps=1e-9)
+targets = assigner(logits.sigmoid(), decoded_boxes, anchor_points, gt_labels, gt_boxes, valid_gt)
+labels, boxes, scores, foreground, gt_index, metric = targets
+```
+
+1. `get_pos_mask` combines strictly interior anchor centers, valid GTs and top-k candidates. `select_highest_overlaps` resolves conflicting matches. Both branches use the same final mask.
+2. `get_box_metrics` computes two quantities from GT-class probability p and CIoU u clamped at zero. Detection ranks by `p**alpha * u**beta`. After masking, it normalizes by the per-GT peak and scales by the best matched overlap. The resulting soft targets are in `scores`.
+3. RCL uses `p * u`. After masking, `normalize_rcl` divides by each GT's maximum plus 1e-7, reduces across GTs and adds 0.5 to values at least 0.70. This sixth output, `metric`, can exceed one. The separate 0.20 sampling threshold is applied in [rcl.py](rcl.py).
+
+The adapter passes the first five fields to Ultralytics and uses the sixth for RCL. Empty GT batches retain a zero metric of shape [B, A, 1]. Top-k is capped at the available anchor count. On CUDA allocation failure the assigner retries on CPU and returns all six fields to the original device.
 
 ## Joint training branch for custom detectors
 
