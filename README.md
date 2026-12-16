@@ -1,6 +1,6 @@
 # YOLOv11-ERG
 
-**A visual detection method for blueberries with different ripeness in a complex orchard environment**  
+# **A visual detection method for blueberries with different ripeness in a complex orchard environment**  
 Chengbiao Fu, Fan Chen and Anhong Tian · Engineering Applications of Artificial Intelligence (2026) · [Paper](https://doi.org/10.1016/j.engappai.2026.114963)
 
 This release contains the [integrated RCL training branch](joint.py) and a link to the blueberry dataset. The full detector, training pipeline and checkpoints are outside the scope of this release.
