@@ -9,7 +9,8 @@ from ultralytics.nn.tasks import DetectionModel
 from ultralytics.utils.loss import v8DetectionLoss
 from ultralytics.utils.torch_utils import de_parallel
 
-from joint import ProjectionHead, TaskAlignedAssigner
+from joint import ProjectionHead
+from tal import TaskAlignedAssigner
 from rcl import RCL
 
 
