@@ -9,6 +9,43 @@ This release contains the [integrated RCL training branch](joint.py) and a link 
 
 *Figure 5 from the [paper](https://doi.org/10.1016/j.engappai.2026.114963). YOLOv11-ERG architecture.* [Open full resolution (3159 × 2813)](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr5_lrg.jpg)
 
+## Train YOLO11n with RCL
+
+Use the [training script](train_rcl.py) or pass [RCLTrainer](rcl_trainer.py) to the standard Ultralytics Python API. No edits to the installed package are required. This trains YOLO11n + RCL. The EMA attention and GD neck shown in the paper are outside this release.
+
+In a clean environment with matching PyTorch and torchvision builds, run the following from a terminal. The adapter targets the source project's Ultralytics version.
+
+```bash
+git clone https://github.com/C-F-Chen/YOLOv11-ERG.git
+cd YOLOv11-ERG
+python -m pip install ultralytics==8.3.32
+python train_rcl.py --data /path/to/blueberry.yaml --model yolo11n.yaml --epochs 100 --batch 8 --device 0
+```
+
+Use a detection YAML with class IDs 0, 1 and 2 in the dataset's original order. Choose a single GPU or use `--device cpu`. To initialize from pretrained weights, replace `yolo11n.yaml` with `yolo11n.pt`. The example settings are for integration, not a full paper reproduction recipe.
+
+For a one-epoch check with RCL active immediately, run:
+
+```bash
+python train_rcl.py --data /path/to/blueberry.yaml --epochs 1 --rcl-start 0 --batch 2 --device cpu --workers 0
+```
+
+### Python API
+
+Keep `rcl_trainer.py`, `joint.py` and `rcl.py` together on the Python import path, including when reloading checkpoints.
+
+```python
+from ultralytics import YOLO
+from rcl_trainer import RCLTrainer
+
+if __name__ == "__main__":
+    model = YOLO("yolo11n.yaml")
+    model.train(trainer=RCLTrainer, data="blueberry.yaml", epochs=100,
+                batch=8, imgsz=640, device=0, amp=False)
+```
+
+The trainer captures the classification features, registers the projection head before optimizer construction and shares one TAA pass between detection and RCL. The original schedule activates the weighted term at zero-based epoch 51 (training epoch 52). Batches of one skip RCL. The adapter uses the standard Ultralytics batch-size reduction, keeps the three standard detection loss columns and exposes the latest raw contrastive loss as `model.trainer.model.rcl_value` during training. Validation and prediction skip the projection branch.
+
 ## Blueberry dataset
 
 [Download from Baidu Netdisk](https://pan.baidu.com/s/18KPmKmHvQuUMLJQjQPFB_A?pwd=rnya) · Extraction code: `rnya`
@@ -48,7 +85,7 @@ We examined the distance from each sampled positive anchor point to the center o
 
 On blueberries, the wider spread is consistent with learning from regions farther from the fruit center. The opposite direction on GWHD2021 suggests that this spatial effect depends on the dataset. These statistics alone cannot establish why performance changed.
 
-## Joint training branch
+## Joint training branch for custom detectors
 
 [joint.py](joint.py) combines the projection head from `DetectWithProj`, the Task-Aligned Assigner (TAA) and the [RCL loss](rcl.py). Both files use PyTorch and should be placed in the same directory.
 
