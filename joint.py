@@ -14,18 +14,12 @@ from rcl import RCL, alignment_metric
 class ProjectionHead(nn.Sequential):
     """Project classification features immediately before the final 1x1 conv."""
 
-    def __init__(self, order="original"):
+    def __init__(self):
         super().__init__(nn.Linear(64, 512), nn.ReLU(inplace=True), nn.Linear(512, 256))
-        if order not in ("original", "image"):
-            raise ValueError("order must be original or image")
-        self.order = order
 
     def forward(self, maps):
         levels = [x.flatten(2).transpose(1, 2) for x in maps]
-        if self.order == "original":
-            rows = torch.cat([x.flatten(0, 1) for x in levels])
-        else:
-            rows = torch.cat(levels, dim=1).flatten(0, 1)
+        rows = torch.cat([x.flatten(0, 1) for x in levels])
         return F.normalize(super().forward(rows), dim=1)
 
 
@@ -134,9 +128,9 @@ class TaskAlignedAssigner(nn.Module):
 class RCLBranch(nn.Module):
     """Register on the detector before constructing the optimizer."""
 
-    def __init__(self, order="original"):
+    def __init__(self):
         super().__init__()
-        self.proj_head = ProjectionHead(order)
+        self.proj_head = ProjectionHead()
         self.assigner = TaskAlignedAssigner()
         self.loss = RCL()
 
