@@ -5,6 +5,10 @@ Chengbiao Fu, Fan Chen and Anhong Tian · Engineering Applications of Artificial
 
 This release contains the [integrated RCL training branch](joint.py) and a link to the blueberry dataset. The full detector, training pipeline and checkpoints are outside the scope of this release.
 
+[![YOLOv11-ERG architecture](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr5.jpg)](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr5.jpg)
+
+*Figure 5 from the [paper](https://doi.org/10.1016/j.engappai.2026.114963). YOLOv11-ERG architecture.*
+
 ## Blueberry dataset
 
 [Download from Baidu Netdisk](https://pan.baidu.com/s/18KPmKmHvQuUMLJQjQPFB_A?pwd=rnya) · Extraction code: `rnya`
@@ -15,9 +19,25 @@ YOLOv11-ERG and [DCS-YOLO](https://github.com/wap1024/DCS-YOLO#datesets) share t
 
 The paper investigates **Region-focused Contrastive Loss (RCL)** for detecting partly occluded fruit. The following qualitative observations summarize the authors' ablations and anchor analysis.
 
-- **RCL enhances EMA.** On blueberries, adding RCL improved the detector with Efficient Multi-scale Attention (EMA). EMA helps distinguish fruit from the background in shallow features. RCL encourages similar representations for visible regions of fruit in the same ripeness class, even when occlusion changes which regions are visible.
-- **GD depends on the quality of its inputs.** The benefit of Gather and Distribution (GD) varied with the features supplied to the neck. Our interpretation is that cross-scale fusion is more effective when those features already distinguish fruit from background and separate ripeness classes. The ablations do not establish a universal quality threshold.
-- **RCL changes where sampled positives lie.** We examined the distance from each sampled positive anchor point to the center of its assigned ground-truth (GT) box, considering high- and low-score positives. This measures the spatial distribution of sampled anchors. It does not measure the center error of predicted boxes.
+### RCL enhances EMA
+
+On blueberries, adding RCL improved the detector with Efficient Multi-scale Attention (EMA). EMA helps distinguish fruit from the background in shallow features. RCL encourages similar representations for visible regions of fruit in the same ripeness class, even when occlusion changes which regions are visible.
+
+[![Feature maps for the same orchard scenes with the baseline, EMA and EMA + RCL](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr11.jpg)](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr11.jpg)
+
+*Figure 11 from the [paper](https://doi.org/10.1016/j.engappai.2026.114963). Feature maps for the same orchard scenes with the baseline, EMA and EMA + RCL.*
+
+### GD depends on the quality of its inputs
+
+The benefit of Gather and Distribution (GD) varied with the features supplied to the neck. Our interpretation is that cross-scale fusion is more effective when those features already distinguish fruit from background and separate ripeness classes. The ablations do not establish a universal quality threshold.
+
+[![Low- and high-level gather and distribution paths in the neck](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr7.jpg)](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr7.jpg)
+
+*Figure 7 from the [paper](https://doi.org/10.1016/j.engappai.2026.114963). Low- and high-level gather and distribution paths in the neck.*
+
+### RCL changes where sampled positives lie
+
+We examined the distance from each sampled positive anchor point to the center of its assigned ground-truth (GT) box, considering high- and low-score positives. This measures the spatial distribution of sampled anchors. It does not measure the center error of predicted boxes.
 
 | Dataset | Comparison | Mean center distance | Variance |
 | --- | --- | --- | --- |
@@ -31,6 +51,10 @@ On blueberries, the wider spread is consistent with learning from regions farthe
 ## Joint training branch
 
 [joint.py](joint.py) combines the projection head from `DetectWithProj`, the Task-Aligned Assigner (TAA) and the [RCL loss](rcl.py). Both files use PyTorch and should be placed in the same directory.
+
+[![Classification features, projection, task-aligned assignment and region-focused contrastive learning](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr6.jpg)](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr6.jpg)
+
+*Figure 6 from the [paper](https://doi.org/10.1016/j.engappai.2026.114963). Classification features, projection, task-aligned assignment and region-focused contrastive learning.*
 
 1. **Projection.** Take the 64-channel input to the final 1×1 classification convolution at each scale. The shared projection is Linear(64, 512) → ReLU → Linear(512, 256) → L2 normalization. Gradients flow through this branch into the classification features.
 2. **Assignment.** For each GT, TAA ranks anchors by class probability raised to 0.5 times nonnegative CIoU raised to 6. It selects up to ten candidates, applies the inside-box mask and resolves conflicts by overlap. The separate RCL score uses probability × nonnegative CIoU before per-GT normalization. Assignment is detached.
@@ -53,8 +77,6 @@ labels, boxes, scores, fg_mask, gt_index, metric = targets
 ```
 
 Use raw logits [B, A, 3], decoded xyxy boxes [B, A, 4], anchor centers [A, 2], GT class IDs and validity masks [B, G, 1], and GT xyxy boxes [B, G, 4]. All coordinates must share the same units. Skip this training branch at inference. As in the original head, a single-image batch skips projection and contributes zero RCL loss.
-
-**Reproduction detail.** The default `order="original"` flattens features by level, then image, then spatial position. TAA labels flatten by image, then level, then position. With multiple images and levels these orders can pair a feature with a different anchor's label. Use `RCLBranch(order="image")` to align them explicitly. This is an experimental variant and can change results.
 
 ### Runnable CPU example
 
@@ -93,7 +115,7 @@ rcl_log = 0.1 * diagnostic
 ```
 
 - For B images, G padded ground truths and A anchors, the three assigner inputs have shape `[B, G, A]`. Use sigmoid scores for each ground-truth class, CIoU clamped at zero, and the final assignment mask. The output is `[B, A, 1]`. Do not substitute the detector's target scores.
-- Supply assigned class IDs and a boolean foreground mask of shape `[B, A]`. Each feature view has shape `[B*A, D]` in matching image and anchor order. For two views, pass `[features, second_features]`. The module uses features as supplied.
+- Supply assigned class IDs and a boolean foreground mask of shape `[B, A]`. Each feature view has shape `[B*A, D]` with the original detector’s level-first flattening when reproducing its projection path. For two views, pass `[features, second_features]`. The module uses features as supplied.
 - The score is normalized per ground truth. Values at or above 0.70 receive an additional 0.50. Foreground anchors scoring at least 0.20 are sampled with replacement in equal counts across classes 0, 1 and 2. Lower-scoring foreground anchors form group 3 with weight `1 - score`. True background anchors do not enter the loss.
 - Only the weighted term is used for optimization. The detached diagnostic omits pair weighting but retains the same normalization. The example shows the original detector's gains.
 
