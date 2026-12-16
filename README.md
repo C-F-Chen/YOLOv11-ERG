@@ -5,9 +5,9 @@ Chengbiao Fu, Fan Chen and Anhong Tian · Engineering Applications of Artificial
 
 This release contains the [integrated RCL training branch](joint.py) and a link to the blueberry dataset. The full detector, training pipeline and checkpoints are outside the scope of this release.
 
-[![YOLOv11-ERG architecture](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr5.jpg)](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr5.jpg)
+[![YOLOv11-ERG architecture](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr5_lrg.jpg)](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr5_lrg.jpg)
 
-*Figure 5 from the [paper](https://doi.org/10.1016/j.engappai.2026.114963). YOLOv11-ERG architecture.*
+*Figure 5 from the [paper](https://doi.org/10.1016/j.engappai.2026.114963). YOLOv11-ERG architecture.* [Open full resolution (3159 × 2813)](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr5_lrg.jpg)
 
 ## Blueberry dataset
 
@@ -23,17 +23,17 @@ The paper investigates **Region-focused Contrastive Loss (RCL)** for detecting p
 
 On blueberries, adding RCL improved the detector with Efficient Multi-scale Attention (EMA). EMA helps distinguish fruit from the background in shallow features. RCL encourages similar representations for visible regions of fruit in the same ripeness class, even when occlusion changes which regions are visible.
 
-[![Feature maps for the same orchard scenes with the baseline, EMA and EMA + RCL](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr11.jpg)](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr11.jpg)
+[![Feature maps for the same orchard scenes with the baseline, EMA and EMA + RCL](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr11_lrg.jpg)](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr11_lrg.jpg)
 
-*Figure 11 from the [paper](https://doi.org/10.1016/j.engappai.2026.114963). Feature maps for the same orchard scenes with the baseline, EMA and EMA + RCL.*
+*Figure 11 from the [paper](https://doi.org/10.1016/j.engappai.2026.114963). Feature maps for the same orchard scenes with the baseline, EMA and EMA + RCL.* [Open full resolution (2804 × 1441)](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr11_lrg.jpg)
 
 ### GD depends on the quality of its inputs
 
 The benefit of Gather and Distribution (GD) varied with the features supplied to the neck. Our interpretation is that cross-scale fusion is more effective when those features already distinguish fruit from background and separate ripeness classes. The ablations do not establish a universal quality threshold.
 
-[![Low- and high-level gather and distribution paths in the neck](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr7.jpg)](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr7.jpg)
+[![Low- and high-level gather and distribution paths in the neck](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr7_lrg.jpg)](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr7_lrg.jpg)
 
-*Figure 7 from the [paper](https://doi.org/10.1016/j.engappai.2026.114963). Low- and high-level gather and distribution paths in the neck.*
+*Figure 7 from the [paper](https://doi.org/10.1016/j.engappai.2026.114963). Low- and high-level gather and distribution paths in the neck.* [Open full resolution (3198 × 640)](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr7_lrg.jpg)
 
 ### RCL changes where sampled positives lie
 
@@ -52,9 +52,9 @@ On blueberries, the wider spread is consistent with learning from regions farthe
 
 [joint.py](joint.py) combines the projection head from `DetectWithProj`, the Task-Aligned Assigner (TAA) and the [RCL loss](rcl.py). Both files use PyTorch and should be placed in the same directory.
 
-[![Classification features, projection, task-aligned assignment and region-focused contrastive learning](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr6.jpg)](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr6.jpg)
+[![Classification features, projection, task-aligned assignment and region-focused contrastive learning](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr6_lrg.jpg)](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr6_lrg.jpg)
 
-*Figure 6 from the [paper](https://doi.org/10.1016/j.engappai.2026.114963). Classification features, projection, task-aligned assignment and region-focused contrastive learning.*
+*Figure 6 from the [paper](https://doi.org/10.1016/j.engappai.2026.114963). Classification features, projection, task-aligned assignment and region-focused contrastive learning.* [Open full resolution (3552 × 1797)](https://ars.els-cdn.com/content/image/1-s2.0-S0952197626012455-gr6_lrg.jpg)
 
 1. **Projection.** Take the 64-channel input to the final 1×1 classification convolution at each scale. The shared projection is Linear(64, 512) → ReLU → Linear(512, 256) → L2 normalization. Gradients flow through this branch into the classification features.
 2. **Assignment.** For each GT, TAA ranks anchors by class probability raised to 0.5 times nonnegative CIoU raised to 6. It selects up to ten candidates, applies the inside-box mask and resolves conflicts by overlap. The separate RCL score uses probability × nonnegative CIoU before per-GT normalization. Assignment is detached.
